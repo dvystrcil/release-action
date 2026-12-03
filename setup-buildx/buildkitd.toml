@@ -1,0 +1,19 @@
+# buildkitd.toml for every homelab docker-container BuildKit builder
+# (dvystrcil/release-action/setup-buildx@v1). One copy, so a registry
+# change ships fleet-wide by moving v1 instead of editing ~57 workflows.
+
+# Push target: harbor-core's in-cluster name, served with a cert the
+# system bundle trusts.
+[registry."harbor-core.harbor.svc.cluster.local"]
+  ca=["/etc/ssl/certs/ca-certificates.crt"]
+
+# FROM pulls of Docker Hub images go through Harbor's dockerhub-proxy
+# cache, not straight to Docker Hub's anonymous rate limit (homelab#2764).
+# The path-prefixed form works: buildkit sends
+# https://harbor.sirddail.net/v2/dockerhub-proxy/library/<image>/...
+# If Harbor fails, buildkit falls back to registry-1.docker.io by itself:
+# at once on a 5xx or refused connection, after a 10s TLS-handshake
+# timeout or a 30s dial timeout per request on a hung or dropped one.
+# Neither timeout is configurable in buildkitd.toml.
+[registry."docker.io"]
+  mirrors = ["harbor.sirddail.net/dockerhub-proxy"]

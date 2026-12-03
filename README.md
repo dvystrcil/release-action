@@ -125,6 +125,16 @@ jobs:
 
 `gh workflow run release.yaml --repo dvystrcil/release-action -f bump=minor`. It releases with `uses: ./`, this commit's own code, so each release is also the end-to-end test of the API calls. `tests/test-release.sh` covers the version math and refusals without mocking the API. `python3 -m unittest discover -s tests` runs the deploy guards against a real bare git repo.
 
+## setup-buildx
+
+`dvystrcil/release-action/setup-buildx@v1` is `docker/setup-buildx-action` (docker-container driver) with the fleet's one [`buildkitd.toml`](setup-buildx/buildkitd.toml), replacing the `buildkitd-config-inline` block copy-pasted into every `*-docker` build workflow:
+
+```yaml
+- uses: dvystrcil/release-action/setup-buildx@v1
+```
+
+The config trusts the system CA bundle for `harbor-core.harbor.svc.cluster.local` (the push target) and sends Docker Hub `FROM` pulls through Harbor's `dockerhub-proxy` cache ([homelab#2764](https://github.com/dvystrcil/homelab/issues/2764)). If Harbor is down, buildkit falls back to Docker Hub on its own: at once on a 5xx or refused connection, after a 10s TLS-handshake or 30s dial timeout per request on a hung one. Output: `name` (the builder). It ships with this repo's `v1`, so releasing moves it too.
+
 ## Version policy
 
 Consumers pin the floating major tag, **`@v1`**, never `@main` or a SHA (homelab's own-actions policy: a fix ships fleet-wide by moving the tag, with no Renovate PR per repo). Every release of this action moves `v1` (`move-major-tag: true` in `release.yaml`), so a release *is* the rollout. That is why releasing is manual.
