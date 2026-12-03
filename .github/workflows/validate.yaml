@@ -15,6 +15,7 @@ on:
   pull_request:
     paths:
       - action.yaml
+      - setup-buildx/**
       - release.sh
       - deploy.py
       - tests/**
@@ -23,6 +24,7 @@ on:
     branches: [main]
     paths:
       - action.yaml
+      - setup-buildx/**
       - release.sh
       - deploy.py
       - tests/**
@@ -52,27 +54,28 @@ jobs:
             echo "::warning::pip install failed (attempt ${attempt}/3) — retrying"
             sleep $((attempt * 10))
           done
-      - name: Parse action.yaml
+      - name: Parse action.yaml + setup-buildx/action.yaml
         run: |
           python -c "
           import sys, yaml
-          try:
-              manifest = yaml.safe_load(open('action.yaml'))
-          except yaml.YAMLError as exc:
-              print(f'::error file=action.yaml::YAML parse failure: {exc}')
-              sys.exit(1)
-          # Sanity: required GHA composite-action keys.
-          for key in ('name', 'description', 'runs'):
-              if key not in manifest:
-                  print(f'::error file=action.yaml::missing required key: {key}')
+          for path in ('action.yaml', 'setup-buildx/action.yaml'):
+              try:
+                  manifest = yaml.safe_load(open(path))
+              except yaml.YAMLError as exc:
+                  print(f'::error file={path}::YAML parse failure: {exc}')
                   sys.exit(1)
-          if manifest['runs'].get('using') != 'composite':
-              print('::error file=action.yaml::runs.using must be \"composite\"')
-              sys.exit(1)
-          print('action.yaml parses cleanly')
-          print(f'  name: {manifest[\"name\"]}')
-          print(f'  inputs: {list(manifest.get(\"inputs\", {}).keys())}')
-          print(f'  steps: {len(manifest[\"runs\"][\"steps\"])}')
+              # Sanity: required GHA composite-action keys.
+              for key in ('name', 'description', 'runs'):
+                  if key not in manifest:
+                      print(f'::error file={path}::missing required key: {key}')
+                      sys.exit(1)
+              if manifest['runs'].get('using') != 'composite':
+                  print(f'::error file={path}::runs.using must be \"composite\"')
+                  sys.exit(1)
+              print(f'{path} parses cleanly')
+              print(f'  name: {manifest[\"name\"]}')
+              print(f'  inputs: {list(manifest.get(\"inputs\", {}).keys())}')
+              print(f'  steps: {len(manifest[\"runs\"][\"steps\"])}')
           "
 
   unit:

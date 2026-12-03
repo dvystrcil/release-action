@@ -1,0 +1,29 @@
+name: setup-buildx
+description: "docker/setup-buildx-action (docker-container driver) with the homelab's buildkitd.toml: harbor-core CA trust and Docker Hub pulls through Harbor's dockerhub-proxy cache"
+
+# Drop-in for the block copy-pasted across the *-docker build workflows:
+#
+#   - uses: docker/setup-buildx-action@<sha> # v4
+#     with:
+#       buildkitd-config-inline: |
+#         [registry."harbor-core.harbor.svc.cluster.local"]
+#           ca=["/etc/ssl/certs/ca-certificates.crt"]
+#
+# becomes
+#
+#   - uses: dvystrcil/release-action/setup-buildx@v1
+#
+# The config lives in buildkitd.toml next to this file (homelab#2764).
+
+outputs:
+  name:
+    description: Builder name
+    value: ${{ steps.buildx.outputs.name }}
+
+runs:
+  using: composite
+  steps:
+    - id: buildx
+      uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+      with:
+        buildkitd-config: ${{ github.action_path }}/buildkitd.toml
