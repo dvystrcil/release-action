@@ -6,7 +6,7 @@ Composite GitHub Action that creates the next `vX.Y.Z` GitHub release with auto-
 
 1. Reads the repo's latest release (`initial-version` only if there is **none**, i.e. HTTP 404; any other error fails the step).
 2. Bumps it: `patch` (default), `minor` (resets patch) or `major` (resets both). Refuses a latest tag that isn't a clean `vX.Y.Z`.
-3. Refuses if that tag already exists, then creates the release at the workflow's commit with auto-generated release notes.
+3. Reads whether that version already has a tag or a release, then creates the release at the workflow's commit with auto-generated release notes. It finishes a half-made release and refuses anything else that exists ([If creating the release fails](#if-creating-the-release-fails)).
 4. With `move-major-tag: true`, points `v<MAJOR>` at the same commit, creating it if absent. A `major` bump therefore creates `v2` and leaves `v1` where it is.
 
 Pairs with the homelab's image-tagging convention: git tags use `vX.Y.Z`, Docker image tags use `X.Y.Z` (the `docker/metadata-action` `type=semver,pattern={{version}}` default strips the `v`).
@@ -48,9 +48,30 @@ Pairs with the homelab's image-tagging convention: git tags use `vX.Y.Z`, Docker
 
 | Name | Description |
 | --- | --- |
-| `tag` | The release created, e.g. `v1.2.3`. |
+| `tag` | The release created, or the one that already existed for this commit, e.g. `v1.2.3`. |
 | `major-tag` | The floating tag moved, e.g. `v1`. Empty unless `move-major-tag`. |
 | `deploy-result` | `committed`, `noop` (deploy repo already at or past it), `pr` (kill switch), or empty. |
+
+## If creating the release fails
+
+GitHub can answer `POST /releases` with a 5xx and still create the tag, the release, or both. After a 5xx or no answer, the action waits 10 seconds, reads what exists, and tries again only if there is still no release, 3 tries at most. A 4xx is never retried. What it finds for the new version decides, on the first try and on a re-run:
+
+| Tag | Release | Result |
+| --- | --- | --- |
+| none | none | Creates the release (the normal case). |
+| this commit | none | Half made: creates the release for the tag. |
+| this commit | published | Creates nothing; goes on (outputs, major tag, deploy). |
+| another commit | none | Refuses, and prints the command that finishes that release. |
+| another commit | published | Refuses. Another run took the version: re-run. |
+| none | published | Refuses: the release's commit is unknown. |
+| any | draft or prerelease | Refuses: a person may have made it on purpose. |
+
+It never moves or deletes a version tag and never creates a second release for a version. An annotated tag is followed to its commit. If any of these reads fails, the step fails.
+
+For a tag on another commit, **first** make sure that no other run is still releasing that version and that nobody made the tag on purpose. Then:
+
+1. Re-run the failed run for that commit, or run `gh release create <tag> --repo <owner/name> --verify-tag --generate-notes --notes-start-tag <previous release>`.
+2. Re-run the run that was refused.
 
 ## Deploy: merge = release = deploy
 
@@ -123,7 +144,7 @@ jobs:
 
 ## Releasing this action
 
-`gh workflow run release.yaml --repo dvystrcil/release-action -f bump=minor`. It releases with `uses: ./`, this commit's own code, so each release is also the end-to-end test of the API calls. `tests/test-release.sh` covers the version math and refusals without mocking the API. `python3 -m unittest discover -s tests` runs the deploy guards against a real bare git repo.
+`gh workflow run release.yaml --repo dvystrcil/release-action -f bump=minor`. It releases with `uses: ./`, this commit's own code, so each release is also the end-to-end test of the API calls. `tests/test-release.sh` covers the version math, and the decisions around creating a release against a stub of the API. `python3 -m unittest discover -s tests` runs the deploy guards against a real bare git repo.
 
 ## setup-buildx
 
